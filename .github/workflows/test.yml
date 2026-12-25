@@ -37,3 +37,17 @@ jobs:
         run: |
           ./baslat.sh & sleep 4
           curl -sf http://127.0.0.1:8765/api/durum | grep istek-cevirici
+      - name: VisualStudio-Kur.bat sunucuyu ekliyor
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          BEKLEME: "yok"
+        run: |
+          cmd /c VisualStudio-Kur.bat
+          if ($LASTEXITCODE) { exit 1 }
+          $s = (Get-Content "$env:USERPROFILE\.mcp.json" -Raw | ConvertFrom-Json).servers.'istek-cevirici'
+          $c = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"outlook_ara","arguments":{"kelimeler":["x"]}}}' | & $s.command $s.args
+          $c
+          if ($c -notmatch 'Klasik Outlook') { exit 1 }
+          cmd /c VisualStudio-Kur.bat --kaldir
+          if (Test-Path "$env:LOCALAPPDATA\IstekCevirici") { exit 1 }

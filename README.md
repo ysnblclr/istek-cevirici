@@ -1,10 +1,49 @@
 # İstek çevirici
 
-Aklına geldiği gibi yazdığın cümleyi, Qwen'in iyi cevap vereceği net bir isteğe çevirir. Mail, not ve SQL gibi dağınık bilgilerden döküman da yazdırır. İşi bilgisayarındaki Qwen yapar; yazdıkların bilgisayarından çıkmaz.
+Aklına geldiği gibi yazdığın cümleyi, Qwen'in iyi cevap vereceği net bir isteğe çevirir. Mail, not ve SQL gibi dağınık bilgilerden döküman da yazdırır. İki şekilde kullanılır:
+
+| | Visual Studio sohbeti | Ayrı sayfa |
+| --- | --- | --- |
+| Kime uygun | Qwen'i Visual Studio veya VS Code sohbetinden kullanana | Qwen bilgisayarında çalışana |
+| İşi yapan | Sohbette seçili model | LM Studio, Ollama veya llama.cpp'deki model |
+| Başlatan dosya | `VisualStudio-Kur.bat` (bir kez) | `Baslat.bat` (her kullanımda) |
+| Yazılanlar nereye gider | Sohbetteki modelin sunucusuna | Bilgisayardan çıkmaz |
 
 ![Ekran görüntüsü](ekran.png)
 
-## Kurulum
+## Visual Studio sohbetine kurulum
+
+**Gereken:** Visual Studio 2026 veya VS Code, içinde GitHub Copilot sohbeti ve Agent modu.
+
+1. **Code > Download ZIP** ile indir, ZIP'e sağ tıkla, **Tümünü ayıkla** de.
+2. **VisualStudio-Kur.bat** dosyasına çift tıkla. Kurulumdan sonra klasörü silebilirsin.
+3. Visual Studio'yu kapatıp aç.
+4. Sohbette **Agent** modunu seç, **Tools** listesinden `istek-cevirici` altındaki üç kutuyu işaretle.
+5. Model listesinden Qwen'i seç.
+
+Sohbete şöyle yaz:
+
+```text
+İsteği netleştir: stok raporu kaynakla tutmuyor farkı bulmam lazım
+```
+
+```text
+Outlook'ta "satış yüklemesi" ara, bulduklarından ETL dökümanı yaz
+```
+
+```text
+Açık SQL dosyasından veri sözlüğü çıkar, istek-cevirici kurallarını kullan
+```
+
+Hazır kalıplar da var. Visual Studio'da **+ > Prompts > MCP prompts**, VS Code'da `/` ile açılır: istek, dokuman, outlook_dokuman, cevap_kotu.
+
+**Gizlilik:** Outlook araması postaları bilgisayarında okur, ama bulunan metinler sohbetteki modele gönderilir. Model bulutta veya şirket sunucusundaysa postalar oraya gider. Şirket kuralını bilmiyorsan önce sor. Visual Studio araç çalışmadan önce onay ister; Outlook araması için "her zaman izin ver" seçme.
+
+**Çalışmazsa:** Agent modu veya MCP şirket yöneticisi tarafından kapatılmış olabilir. Seçili modelin araç kullanımını (tool calling) desteklemesi de gerekir.
+
+Kaldırmak için klasörde komut satırı aç ve `VisualStudio-Kur.bat --kaldir` yaz. Başka bir MCP destekli sohbet kullanıyorsan ayarına `python mcp_sunucu.py` komutunu stdio sunucusu olarak ekle.
+
+## Ayrı sayfa olarak kurulum
 
 **Gereken:** LM Studio, Ollama veya llama.cpp içinde çalışan bir Qwen modeli. Qwen 3.6 35B için yazıldı, başka modeller de seçilebilir.
 
@@ -34,7 +73,7 @@ macOS'ta `Baslat.command` dosyasına çift tıklamak da yeter. macOS engellerse 
 git clone https://github.com/ysnblclr/istek-cevirici.git
 ```
 
-## Kullanım
+## Ayrı sayfanın kullanımı
 
 1. Cümleni yaz veya hazır düğmelerden birine bas.
 2. **Etkili hâle getir** de.
@@ -84,6 +123,8 @@ Normalde gerekmez. Adresi, modeli veya portu sabitlemek için `ayarlar.ornek.jso
 
 - `sunucu.py`: Yalnızca bu bilgisayardan erişilen küçük sunucu. Sayfayı gösterir, isteği Qwen'e iletir. Ek paket kullanmaz.
 - `outlook.ps1`: Klasik Outlook'ta anahtar kelime arar, yalnızca okur.
+- `mcp_sunucu.py`: Kuralları ve Outlook aramasını Visual Studio sohbetine açar. Kendi modeli yoktur.
+- `vs_kur.py`: Visual Studio ve VS Code ayarına ekler, diğer kayıtlara dokunmaz ve eskisini yedekler.
 - `web/index.html`: Arayüzün tamamı. Çeviri kuralları `SYS` içinde.
 - Geçmiş yalnızca tarayıcında saklanır.
 
