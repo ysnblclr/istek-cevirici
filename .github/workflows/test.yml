@@ -1,0 +1,39 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      TARAYICI_ACMA: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover testler
+      - name: Baslat.bat sayfayı açıyor
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -FilePath cmd.exe -ArgumentList '/c','Baslat.bat' -RedirectStandardOutput cikti.txt
+          foreach ($i in 1..30) {
+            Start-Sleep 1
+            try { $d = Invoke-RestMethod http://127.0.0.1:8765/api/durum; break } catch {}
+          }
+          Get-Content cikti.txt
+          if ($d.uygulama -ne 'istek-cevirici') { exit 1 }
+          $k = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Istek cevirici.lnk'
+          if (-not (Test-Path $k)) { Write-Error 'Kısayol oluşmadı'; exit 1 }
+      - name: baslat.sh sayfayı açıyor
+        if: runner.os == 'Linux'
+        run: |
+          ./baslat.sh & sleep 4
+          curl -sf http://127.0.0.1:8765/api/durum | grep istek-cevirici
