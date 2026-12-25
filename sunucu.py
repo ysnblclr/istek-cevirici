@@ -3,6 +3,7 @@
 Yalnızca Python standart kütüphanesini kullanır. Ayar gerekmez; istenirse
 ayarlar.json ile adres, model ve port sabitlenebilir.
 """
+import base64
 import http.client
 import json
 import os
@@ -101,29 +102,59 @@ def lm_studio_baslat():
         return False
 
 
-def ollama_baglami(adres, model):
-    """Yüklü modelin bağlamını korur; küçükse 16K ister (Ollama'nın varsayılanı 4K olabilir)."""
+OUTLOOK_KILIDI = threading.Lock()
+OUTLOOK_HATALARI = {
+    "yok": "Klasik Outlook bulunamadı. Yeni Outlook dışarıdan aramaya izin vermiyor. "
+           "Klasik Outlook'a geç veya postanın metnini kopyalayıp yapıştır.",
+    "windows": "Outlook araması yalnızca Windows'ta çalışır. Postanın metnini kopyalayıp yapıştır.",
+}
+
+
+def outlook_ara(kelimeler, gun, hepsi, betik=KOK / "outlook.ps1"):
+    """Klasik Outlook'ta arar. Bilgisayardaki Outlook'u okur, internete bir şey göndermez."""
+    if os.name != "nt":
+        return {"hata": OUTLOOK_HATALARI["windows"]}
+    kabuk = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    girdi = base64.b64encode(json.dumps({"kelimeler": kelimeler, "gun": gun, "hepsi": hepsi}).encode())
+    try:
+        with OUTLOOK_KILIDI:
+            s = subprocess.run([str(kabuk), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                "-File", str(betik)], input=girdi, capture_output=True, timeout=180,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+        d = json.loads(base64.b64decode(s.stdout.strip(), validate=True))
+    except subprocess.TimeoutExpired:
+        return {"hata": "Outlook zamanında cevap vermedi. Outlook'ta açık bir uyarı penceresi varsa kapat, "
+                        "sonra daha kısa bir tarih aralığıyla dene."}
+    except (OSError, ValueError):
+        return {"hata": "Outlook araması başlatılamadı. Şirket güvenlik ayarı PowerShell'i engelliyor olabilir."}
+    if d.get("hata"):
+        return {"hata": OUTLOOK_HATALARI.get(d["hata"]) or f"Outlook hata verdi: {d.get('ayrinti', '')}"}
+    return d
+
+
+def ollama_baglami(adres, model, en_az=16384):
+    """Yüklü modelin bağlamını korur; küçükse en_az kadar ister (Ollama'nın varsayılanı 4K olabilir)."""
     try:
         for m in json_al(adres + "/api/ps").get("models", []):
-            if m.get("name") == model and int(m.get("context_length") or 0) >= 8192:
+            if m.get("name") == model and int(m.get("context_length") or 0) >= min(en_az, 32768):
                 return int(m["context_length"])
     except (OSError, ValueError, TypeError, AttributeError, http.client.HTTPException):
         pass
-    return 16384
+    return en_az
 
 
-def qwen_akisi(b, model, metin, dusun):
+def qwen_akisi(b, model, metin, dusun, uzun=False):
     """Qwen'in cevabını ("metin" | "dusunce" | "kesildi", parça) çiftleri olarak verir."""
     ornekleme = {"temperature": 1.0, "top_p": 0.95} if dusun else {"temperature": 0.7, "top_p": 0.8}
     mesajlar = [{"role": "user", "content": metin}]
     if b["tur"] == "ollama":
         adres = b["adres"] + "/api/chat"
         veri = {"model": model, "messages": mesajlar, "stream": True, "think": dusun,
-                "options": {**ornekleme, "top_k": 20, "num_ctx": ollama_baglami(b["adres"], model)}}
+                "options": {**ornekleme, "top_k": 20, "num_ctx": ollama_baglami(b["adres"], model, 32768 if uzun else 16384)}}
     else:
         adres = b["adres"] + "/v1/chat/completions"
         veri = {"model": model, "messages": mesajlar, "stream": True, **ornekleme, "top_k": 20,
-                "max_tokens": 12000 if dusun else 4000,
+                "max_tokens": (12000 if dusun else 4000) + (4000 if uzun else 0),
                 "chat_template_kwargs": {"enable_thinking": dusun}}
     istek = urllib.request.Request(adres, json.dumps(veri).encode(), {"Content-Type": "application/json"})
     # Model ilk istekte belleğe yüklenebilir, bu yüzden süre uzun
@@ -200,17 +231,23 @@ class Istek(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.yerel_mi() or self.headers.get_content_type() != "application/json":
             return self.yaz(403, {"hata": "İzin yok"})
-        if urlsplit(self.path).path != "/api/cevir":
+        yol = urlsplit(self.path).path
+        if yol not in ("/api/cevir", "/api/outlook"):
             return self.yaz(404, {"hata": "Bulunamadı"})
         try:
             boy = int(self.headers.get("Content-Length", 0))
             if not 0 < boy <= EN_BUYUK_ISTEK:
                 return self.yaz(413, {"hata": "Metin çok uzun"})
             veri = json.loads(self.rfile.read(boy))
+            if yol == "/api/outlook":
+                kelimeler = [k.strip()[:100] for k in veri["kelimeler"] if k.strip()][:10]
+                if not kelimeler:
+                    raise ValueError
+                return self.yaz(200, outlook_ara(kelimeler, max(0, int(veri.get("gun") or 0)), bool(veri.get("hepsi"))))
             metin = veri["metin"]
             if not isinstance(metin, str) or not metin.strip():
                 raise ValueError
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             return self.yaz(400, {"hata": "İstek okunamadı"})
         b = bul()
         if not b:
@@ -227,7 +264,7 @@ class Istek(BaseHTTPRequestHandler):
 
         try:
             try:
-                for tur, parca in qwen_akisi(b, model, metin, bool(veri.get("dusun"))):
+                for tur, parca in qwen_akisi(b, model, metin, bool(veri.get("dusun")), bool(veri.get("uzun"))):
                     gonder(tur=tur, parca=parca)
                 gonder(tur="bitti")
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):

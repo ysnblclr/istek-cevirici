@@ -1,5 +1,6 @@
 """Sahte LM Studio ve Ollama ile uçtan uca testler: python -m unittest discover testler"""
 import json
+import os
 import sys
 import threading
 import unittest
@@ -107,6 +108,34 @@ class Testler(unittest.TestCase):
     def test_baska_siteler_engellenir(self):
         self.assertEqual(self.kod("/api/cevir", {"metin": "x"}, Origin="https://kotu.example"), 403)
         self.assertEqual(self.kod("/api/durum", Host="kotu.example"), 403)
+
+    def test_uzun_dokuman_baglami(self):
+        sunucu.AYAR["tur"] = "ollama"
+        self.cevir(uzun=True)
+        self.assertEqual(GELEN[0]["options"]["num_ctx"], 32768)
+
+    def test_outlook_istegi(self):
+        eski, gelen = sunucu.outlook_ara, []
+        sunucu.outlook_ara = lambda *a: gelen.append(a) or {"sonuc": []}
+        try:
+            self.iste("/api/outlook", {"kelimeler": [" satış ", ""], "gun": 90, "hepsi": True})
+            self.assertEqual(gelen, [(["satış"], 90, True)])
+            self.assertEqual(self.kod("/api/outlook", {"kelimeler": [" "]}), 400)
+        finally:
+            sunucu.outlook_ara = eski
+
+    @unittest.skipUnless(os.name == "nt", "Yalnızca Windows")
+    def test_outlook_betigi(self):
+        sahte = Path(__file__).with_name("outlook_sahte.ps1")
+        d = sunucu.outlook_ara(["mutabakat"], 90, True, sahte)
+        self.assertEqual([m["konu"] for m in d["sonuc"]], ["Mutabakat raporu"], d)
+        self.assertEqual(d["sonuc"][0]["kimden"], "Ayşe")
+        self.assertEqual(d["sonuc"][0]["metin"], "Tablo: O'Brien\n\nSon")
+        self.assertFalse(d["eksik"])
+        self.assertEqual(len(sunucu.outlook_ara(["mutabakat"], 0, True, sahte)["sonuc"]), 2)
+        self.assertEqual(len(sunucu.outlook_ara(["o'brien"], 0, False, sahte)["sonuc"]), 1)
+        # Bu makinede Outlook yoksa anlaşılır bir hata dönmeli
+        self.assertTrue({"hata", "sonuc"} & set(sunucu.outlook_ara(["x"], 1, True)))
 
     def test_bozuk_istek(self):
         self.assertEqual(self.kod("/api/cevir", {"metin": 5}), 400)

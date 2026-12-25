@@ -1,6 +1,6 @@
 # İstek çevirici
 
-Aklına geldiği gibi yazdığın cümleyi, Qwen'in iyi cevap vereceği net bir isteğe çevirir. Çeviriyi bilgisayarındaki Qwen yapar; yazdıkların bilgisayarından çıkmaz.
+Aklına geldiği gibi yazdığın cümleyi, Qwen'in iyi cevap vereceği net bir isteğe çevirir. Mail, not ve SQL gibi dağınık bilgilerden döküman da yazdırır. İşi bilgisayarındaki Qwen yapar; yazdıkların bilgisayarından çıkmaz.
 
 ![Ekran görüntüsü](ekran.png)
 
@@ -41,6 +41,24 @@ git clone https://github.com/ysnblclr/istek-cevirici.git
 3. Sarı alanları doldur. Bilmediğini boş bırakırsan Qwen sana sorar.
 4. **Kopyala** ve Qwen'de yeni bir sohbete yapıştır.
 
+### Döküman yazdırma
+
+![Döküman bölümü, örnek postalarla](ekran-dokuman.png)
+
+1. Üstten **Döküman yaz**'ı seç, neyin dökümanı yazılacağını yaz.
+2. Yapılacak işi seç: Sıfırdan yaz, Eskisini güncelle, Eksikleri bul, Mailden kararları çıkar, SQL'den döküman, Tek sayfa özet.
+3. Döküman türünü ve okuyucuyu seç. Türler: veri sözlüğü, ETL, rapor/KPI, iş analizi, operasyon, karar kaydı, iş devri, kullanım kılavuzu.
+4. Kaynak ekle: **Outlook'ta ara**, metin yapıştır veya dosya seç.
+5. **Qwen'e yazdır** dökümanı sayfada yazar. **Promptu hazırla** ise başka yere yapıştırabileceğin promptu verir.
+
+Qwen her bilginin yanına kaynağını yazması, bulamadığına "BİLGİ YOK" demesi için yönlendirilir. Yine de yayımlamadan önce kontrol et.
+
+**Outlook araması** Windows'taki klasik Outlook ile çalışır. Kelimeleri virgülle ayır; konu, metin ve gönderende arar. Postaları yalnızca okur. Yeni Outlook dışarıdan aramaya izin vermediği için orada metni yapıştırman gerekir. Eklerin içi aranmaz.
+
+Kaynaklar yalnızca sayfa açıkken bellekte durur. Promptu veya dökümanı kopyalarsan içindeki posta metinleri de gider; şirket dışı bir araca yapıştırırken dikkat et.
+
+### Kötü cevabı düzeltme
+
 Qwen'in cevabını beğenmezsen **Cevap kötü geldi** bölümü düzeltme mesajı yazar. **Derin düşün** daha iyi ama daha yavaş çevirir.
 
 Kapatmak için açılan siyah pencereyi kapat.
@@ -53,6 +71,9 @@ Kapatmak için açılan siyah pencereyi kapat.
 | İlk istek çok yavaş | Model belleğe yükleniyor, sonraki istekler hızlanır |
 | Çeviri yarım kalıyor | LM Studio'da modelin Context Length değerini 16384 veya üstü yap |
 | Yanlış model seçili | Sayfanın üstündeki listeden değiştir |
+| Outlook bulunamadı | Klasik Outlook kurulu ve açık olmalı. Yeni Outlook'ta metni yapıştır |
+| Outlook aramasını şirket ayarı engelliyor | Metni yapıştır veya postayı metin olarak kaydedip **Dosya seç** ile ekle |
+| Döküman yarım kalıyor | Context Length'i 32768 yap veya kaynak sayısını azalt |
 | Port kullanımda | `ayarlar.json` içinde farklı bir `port` yaz |
 
 ## Ayarlar (isteğe bağlı)
@@ -62,6 +83,7 @@ Normalde gerekmez. Adresi, modeli veya portu sabitlemek için `ayarlar.ornek.jso
 ## Nasıl çalışır
 
 - `sunucu.py`: Yalnızca bu bilgisayardan erişilen küçük sunucu. Sayfayı gösterir, isteği Qwen'e iletir. Ek paket kullanmaz.
+- `outlook.ps1`: Klasik Outlook'ta anahtar kelime arar, yalnızca okur.
 - `web/index.html`: Arayüzün tamamı. Çeviri kuralları `SYS` içinde.
 - Geçmiş yalnızca tarayıcında saklanır.
 
